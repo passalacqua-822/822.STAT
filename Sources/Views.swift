@@ -246,6 +246,7 @@ struct HomeView: View {
                 Text("822.STAT · \(MachineName.value)").font(.system(size: 10)).foregroundColor(.hint).lineLimit(1)
             }
             Spacer(minLength: 0)
+            GearButton()
         }
         .frame(height: 32)
     }
@@ -284,6 +285,22 @@ struct HomeView: View {
                 Sparkline(values: s.gpuHistory, color: s.gpuLevel.color, maxValue: 1, points: 30).frame(height: 22)
             }
         }
+    }
+}
+
+/// Small grey gear in the free corner: opens the settings.
+struct GearButton: View {
+    @State private var hover = false
+    var body: some View {
+        Image(systemName: "gearshape.fill")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundColor(.white.opacity(hover ? 0.75 : 0.38))
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
+            .onTapGesture { AppDelegate.shared?.openSettings() }
+            .help("Réglages")
+            .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -748,6 +765,12 @@ struct SettingsView: View {
             Section {
                 Toggle("Alertes urgentes (surchauffe, disque plein, connexion coupée…)", isOn: $settings.notifications)
                 Toggle("Ouvrir 822.STAT au démarrage du Mac", isOn: $settings.launchAtLogin)
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Quitter 822.STAT") { NSApp.terminate(nil) }
+                }
             }
         }
         .formStyle(.grouped)

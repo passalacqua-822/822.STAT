@@ -23,14 +23,14 @@ une notification macOS dit quoi faire.
 
 ## Réglages
 
-Clic droit sur le widget → **Réglages…** (ou double-clic sur l'app dans Applications) :
+Petit engrenage gris en haut à droite du widget → **Réglages** (aussi par clic droit, ou double-clic sur l'app dans Applications) :
 
 - **Forme** : carré, vertical ou horizontal. **Taille** : petit, moyen, grand.
 - **Position** : collé au bureau (sous les fenêtres) ou toujours au premier plan.
 - **Écran** : secondaire ou principal. Le widget se déplace aussi en le faisant glisser.
 - **Alertes urgentes** et **ouverture au démarrage du Mac**.
 
-Clic droit → **Quitter 822.STAT** pour le fermer.
+Pour le fermer : bouton **Quitter 822.STAT** en bas des réglages (ou clic droit → Quitter).
 
 ## Installation
 
