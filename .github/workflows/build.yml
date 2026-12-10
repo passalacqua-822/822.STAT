@@ -1,0 +1,81 @@
+name: Build 822.STAT
+
+on:
+  push:
+    branches: [main, verif]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app
+        run: |
+          chmod +x build.sh
+          VERSION="1.0.${{ github.run_number }}" ./build.sh
+
+      - name: Self-test of the sensors (check branch only)
+        if: github.ref == 'refs/heads/verif'
+        run: |
+          set +e
+          BIN="build/822.STAT.app/Contents/MacOS/822.STAT"
+          LOG="$PWD/selftest.txt"; : > "$LOG"
+          sw_vers >> "$LOG"; sysctl -n machdep.cpu.brand_string hw.model >> "$LOG"
+          "$BIN" --selftest >> "$LOG" 2>&1 & P=$!
+          for i in $(seq 1 60); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill -0 $P 2>/dev/null && { kill $P; echo "TIMEOUT" >> "$LOG"; }
+          wait $P; echo "exit=$?" >> "$LOG"
+          echo "== capteurs.txt" >> "$LOG"
+          head -c 8000 "$HOME/Library/Logs/822.STAT/capteurs.txt" >> "$LOG" 2>&1
+          cat "$LOG"
+          exit 0
+
+      - name: Screenshots (check branch only)
+        if: github.ref == 'refs/heads/verif'
+        run: |
+          BIN="build/822.STAT.app/Contents/MacOS/822.STAT"
+          "$BIN" --snapshot "$PWD/snapshots" > snapshot-log.txt 2>&1 &
+          PID=$!
+          for i in $(seq 1 150); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          ls -la snapshots; cat snapshot-log.txt
+
+      - name: Store screenshots and test log for review (check branch only)
+        if: github.ref == 'refs/heads/verif'
+        run: |
+          mkdir -p /tmp/caps && cp snapshots/* selftest.txt snapshot-log.txt /tmp/caps/
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git checkout --orphan captures && git rm -rfq . && rm -rf build snapshots
+          cp /tmp/caps/* . && git add -A . && git commit -qm "captures"
+          git push -f origin captures
+
+      - name: Publish download (release "latest")
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/822.STAT.zip \
+            --title "822.STAT (dernière version)" \
+            --notes "Télécharge 822.STAT.zip, décompresse-le et glisse 822.STAT dans Applications."
+
+      - name: Keep only this version (remove check branches and older builds)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for b in verif captures; do git push origin --delete "$b" 2>/dev/null || true; done
+          for id in $(gh api "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[].id'); do
+            [ "$id" = "${{ github.run_id }}" ] || gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
+          done
