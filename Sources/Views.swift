@@ -472,7 +472,7 @@ struct CPUDetail: View {
                         valueColor: s.thermal >= 2 ? .bad : s.thermal == 1 ? .warn : .white,
                         hint: Explain.fan(s))
                 InfoRow(label: "Ce qui l'occupe",
-                        value: appsLine(s.topCPU.prefix(2).map { ($0.name, Fmt.percent($0.cpu)) }))
+                        value: appsLine(s.topCPU.filter { $0.cpu >= 0.01 }.prefix(2).map { ($0.name, Fmt.percent($0.cpu)) }))
             }
             Conclusion(text: Explain.cpu(s), level: s.cpuLevel)
         }
@@ -494,7 +494,7 @@ struct GPUDetail: View {
                 InfoRow(label: "Mémoire graphique (partagée)", value: s.gpu.memory.map(Fmt.memory) ?? "—",
                         hint: "Prise sur les \(Fmt.memory(s.memory.total)) de mémoire du Mac")
                 InfoRow(label: "Ce qui l'occupe",
-                        value: appsLine(s.gpu.apps.prefix(2).map { ($0.name, Fmt.percent($0.share)) }))
+                        value: appsLine(s.gpu.apps.filter { $0.share >= 0.01 }.prefix(2).map { ($0.name, Fmt.percent($0.share)) }))
             }
             Conclusion(text: Explain.gpu(s), level: s.gpuLevel)
         }
@@ -625,13 +625,14 @@ enum Explain {
     }
 
     static func cpu(_ s: Snapshot) -> String {
-        let top = s.topCPU.first
+        // Only name an app when it really explains the load (system processes are not all visible).
+        let top = s.topCPU.first.flatMap { $0.cpu >= max(0.05, 0.3 * (s.cpu ?? 0)) ? $0 : nil }
         let who = top.map { "\($0.name) (\(Fmt.percent($0.cpu)))" }
         let free = Fmt.percent(max(0, 1 - (s.cpu ?? 0)))
         if s.thermal >= 2 { return "Le Mac se ralentit pour refroidir\(who.map { " : \($0) fait chauffer la puce" } ?? ""). Laisse-le souffler." }
         if (s.cpuTemp ?? 0) >= 88 { return "Très chaud (\(Fmt.temp(s.cpuTemp)))\(who.map { " à cause de \($0)" } ?? "") : évite d'ajouter des tâches lourdes." }
         if (s.cpuAverage ?? 0) > 0.9 { return "À fond depuis 1 min\(who.map { " à cause de \($0)" } ?? "") : tout le reste ira plus lentement." }
-        if (s.cpu ?? 0) > 0.6 { return "Bien occupé\(who.map { " par \($0)" } ?? "") mais à l'aise : il reste \(free) de puissance." }
+        if (s.cpu ?? 0) > 0.6 { return "Bien occupé\(who.map { " par \($0)" } ?? ", par plusieurs tâches,") mais à l'aise : il reste \(free) de puissance." }
         return "Calme : \(free) de puissance libre.\(top.map { " Le plus gourmand : \($0.name), \(Fmt.percent($0.cpu))." } ?? "")"
     }
 
