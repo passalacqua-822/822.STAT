@@ -42,11 +42,13 @@ struct Snapshot {
     // Memory
     var memory = MemoryReading()
     var topMemory: [ProcessUse] = []
+    var memHistory: [Double] = []
     // Disk
     var diskFree: Double?
     var diskTotal: Double?
     var diskRead: Double?
     var diskWrite: Double?
+    var diskWriteHistory: [Double] = []
     var topWriters: [ProcessUse] = []
     var fullIn: Double?                 // seconds before the disk is full at the current pace
     // Fan
@@ -184,6 +186,7 @@ final class Engine: @unchecked Sendable {
 
         // Disk throughput, every second; free space every 5 seconds
         if let d = diskSampler.throughput() { s.diskRead = d.read; s.diskWrite = d.write }
+        s.diskWriteHistory = Array((s.diskWriteHistory + [s.diskWrite ?? 0]).suffix(120))
         if tickCount % 5 == 1, let sp = DiskSampler.space() {
             s.diskFree = sp.free; s.diskTotal = sp.total
             freeHistory.append((now, sp.free))
@@ -199,6 +202,7 @@ final class Engine: @unchecked Sendable {
         // Heavier readings every 2 seconds
         if tickCount % 2 == 0 {
             s.memory = MemorySampler.sample()
+            s.memHistory = Array((s.memHistory + [s.memory.used]).suffix(60))
             let g = gpuSampler.sample()
             s.gpu = g
             s.gpuHistory = Array((s.gpuHistory + [g.utilization ?? 0]).suffix(60))
@@ -303,10 +307,13 @@ enum Fmt {
 
     static func bytes(_ b: Double) -> String {
         if b >= 1e12 { return number(b / 1e12, decimals: 1) + " To" }
-        if b >= 1e9 { return number(b / 1e9, decimals: b >= 1e11 ? 0 : 1) + " Go" }
+        if b >= 1e9 { return number(b / 1e9, decimals: b >= 1e10 ? 0 : 1) + " Go" }
         if b >= 1e6 { return number(b / 1e6, decimals: 0) + " Mo" }
         return number(b / 1e3, decimals: 0) + " Ko"
     }
+
+    /// Memory sizes, counted like macOS does for memory (1 Go = 1 073 741 824 octets): 24 Go, not 26.
+    static func memory(_ b: Double) -> String { bytes(b / 1.073741824) }
 
     /// Bytes per second as Mo/s or Ko/s.
     static func rate(_ b: Double) -> String {

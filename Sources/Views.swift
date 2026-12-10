@@ -32,6 +32,8 @@ extension Snapshot {
     var gpuLevel: Level { max(levelOf(["thermal"]), (gpu.utilization ?? 0) >= 0.9 ? .warn : .ok) }
     var memoryLevel: Level { levelOf(["memory"]) }
     var diskLevel: Level { levelOf(["disk"]) }
+    var internetLatencyText: String { pingNetRecent.samples >= 5 && pingNetRecent.loss >= 0.5 ? "pas de réponse" : Fmt.ms(pingNet.latency) }
+    var boxLatencyText: String { pingBox.samples >= 5 && pingBox.loss >= 0.5 ? "pas de réponse" : Fmt.ms(pingBox.latency) }
     var cpuAverage: Double? { cpuHistory.count >= 10 ? cpuHistory.suffix(60).reduce(0, +) / Double(cpuHistory.suffix(60).count) : nil }
 }
 
@@ -64,7 +66,7 @@ struct PixelSmiley: View {
         switch level {
         case .ok: return [(1, 5), (6, 5), (2, 6), (3, 6), (4, 6), (5, 6)]      // smile
         case .warn: return [(2, 5), (3, 5), (4, 5), (5, 5)]                     // flat
-        case .bad: return [(2, 5), (3, 5), (4, 5), (5, 5), (1, 6), (6, 6)]      // frown
+        case .bad: return [(3, 5), (4, 5), (2, 6), (5, 6)]                      // frown
         }
     }
 
@@ -137,25 +139,28 @@ struct Sparkline: View {
     }
 }
 
-/// The 2-minute download/upload chart of the network detail.
-struct NetworkChart: View {
-    var rx: [Double]
-    var tx: [Double]
+/// Chart of the last 2 minutes, used by the detail views.
+struct HistoryChart: View {
+    var series: [(values: [Double], color: Color)]
+    var maxValue: Double
+    var points: Int = 120
+    var caption: String
+
     var body: some View {
-        let top = max((rx + tx).max() ?? 1, 125_000) * 1.15
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tileBg)
             ZStack {
-                Sparkline(values: tx, color: .upload, maxValue: top, points: 120)
-                Sparkline(values: rx, color: .good, maxValue: top, points: 120)
+                ForEach(series.indices, id: \.self) { i in
+                    Sparkline(values: series[i].values, color: series[i].color, maxValue: maxValue, points: points)
+                }
             }
-            .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 6)
+            .padding(.horizontal, 8).padding(.top, 17).padding(.bottom, 6)
             HStack {
-                Text("2 dernières minutes").foregroundColor(.hint)
+                Text("2 dernières minutes")
                 Spacer()
-                Text("max \(Fmt.bits(top / 1.15))").foregroundColor(.hint)
+                Text(caption)
             }
-            .font(.system(size: 9))
+            .font(.system(size: 9)).foregroundColor(.hint)
             .padding(.horizontal, 9).padding(.top, 4)
         }
     }
@@ -250,7 +255,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 TileHeader(title: "Réseau", level: s.networkLevel)
                 BigValue(text: "↓ " + Fmt.bits(s.rx))
-                SubText(text: "↑ \(Fmt.bits(s.tx)) · \(Fmt.ms(s.pingNet.latency))")
+                SubText(text: "↑ \(Fmt.bits(s.tx)) · \(s.internetLatencyText)")
                 Spacer(minLength: 2)
                 Sparkline(values: s.rxHistory, color: s.networkLevel.color).frame(height: 22)
             }
@@ -274,7 +279,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 TileHeader(title: "GPU", level: s.gpuLevel)
                 BigValue(text: s.gpu.utilization.map(Fmt.percent) ?? "—")
-                SubText(text: [s.gpuTemp.map { Fmt.temp($0) }, s.gpu.memory.map(Fmt.bytes)].compactMap { $0 }.joined(separator: " · "))
+                SubText(text: [s.gpuTemp.map { Fmt.temp($0) }, s.gpu.memory.map(Fmt.memory)].compactMap { $0 }.joined(separator: " · "))
                 Spacer(minLength: 2)
                 Sparkline(values: s.gpuHistory, color: s.gpuLevel.color, maxValue: 1, points: 30).frame(height: 22)
             }
@@ -294,12 +299,13 @@ struct MemDiskTile: View {
         let memUsed = s.memory.total > 0 ? s.memory.used / s.memory.total : 0
         let diskUsed = (s.diskTotal ?? 0) > 0 ? 1 - (s.diskFree ?? 0) / (s.diskTotal ?? 1) : 0
         let pressure = s.memory.pressure >= 4 ? "pression critique" : s.memory.pressure == 2 ? "pression élevée" : "pression normale"
-        let diskSub = s.fullIn.map { "plein dans " + Fmt.duration($0).replacingOccurrences(of: "environ ", with: "~") } ?? "libres"
+        let memSub = stacked ? "\(pressure) · \(Fmt.memory(s.memory.total))" : "sur \(Fmt.memory(s.memory.total))"
+        let diskSub = s.fullIn.map { "plein dans " + Fmt.duration($0).replacingOccurrences(of: "environ ", with: "~") }
+            ?? (stacked ? "libres sur \(s.diskTotal.map(Fmt.bytes) ?? "—")" : "libres")
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 9)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         layout {
-            half(title: "Mémoire", level: s.memoryLevel, value: Fmt.bytes(s.memory.used), fraction: memUsed,
-                 barColor: s.memoryLevel == .ok ? .good : s.memoryLevel.color,
-                 sub: "\(pressure) · \(Fmt.bytes(s.memory.total))", hover: $hoverTop) { ui.go(.memory) }
+            half(title: "Mémoire", level: s.memoryLevel, value: Fmt.memory(s.memory.used), fraction: memUsed,
+                 barColor: s.memoryLevel.color, sub: memSub, hover: $hoverTop) { ui.go(.memory) }
             half(title: "Disque", level: s.diskLevel, value: s.diskFree.map(Fmt.bytes) ?? "—", fraction: diskUsed,
                  barColor: s.diskLevel.color, sub: diskSub, hover: $hoverBottom) { ui.go(.disk) }
         }
@@ -354,7 +360,7 @@ struct DetailFrame<Content: View>: View {
                 Spacer()
                 HStack(spacing: 6) {
                     Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
-                    PixelSmiley(level: level, size: 16)
+                    PixelSmiley(level: level, size: 20)
                 }
             }
             content()
@@ -427,7 +433,9 @@ struct NetworkDetail: View {
     var body: some View {
         let s = monitor.snap
         DetailFrame(title: "Réseau", level: s.networkLevel) {
-            NetworkChart(rx: s.rxHistory, tx: s.txHistory).frame(height: 66)
+            let top = max((s.rxHistory + s.txHistory).max() ?? 0, 125_000)
+            HistoryChart(series: [(s.txHistory, .upload), (s.rxHistory, .good)], maxValue: top * 1.15,
+                         caption: "max \(Fmt.bits(top))").frame(height: 66)
             HStack(alignment: .firstTextBaseline) {
                 Text("↓ \(Fmt.bits(s.rx))").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(.good)
                 + Text("  · pic \(Fmt.bits(s.rxPeak))").font(.system(size: 10.5)).foregroundColor(.hint)
@@ -437,11 +445,11 @@ struct NetworkDetail: View {
             .monospacedDigit()
             VStack(spacing: 5) {
                 InfoRow(label: "Connexion", value: [s.link.kind, s.link.speed.map(Fmt.link)].compactMap { $0 }.joined(separator: " · "))
-                InfoRow(label: "Ping box · internet", value: "\(Fmt.ms(s.pingBox.latency)) · \(Fmt.ms(s.pingNet.latency))")
+                InfoRow(label: "Ping box · internet", value: "\(s.boxLatencyText) · \(s.internetLatencyText)")
                 InfoRow(label: "Variation · pertes (5 min)",
                         value: "\(s.pingNet.jitter.map { "±" + Fmt.ms($0) } ?? "—") · \(Fmt.percent(s.pingNet.loss))",
                         valueColor: s.pingNet.loss >= 0.03 ? .warn : .white)
-                InfoRow(label: "DNS · reçu cette session", value: "\(Fmt.ms(s.dns)) · \(Fmt.bytes(s.rxSession))")
+                InfoRow(label: "DNS · total reçu", value: "\(Fmt.ms(s.dns)) · \(Fmt.bytes(s.rxSession))")
             }
             Conclusion(text: Explain.network(s), level: s.networkLevel)
         }
@@ -454,6 +462,7 @@ struct CPUDetail: View {
         let s = monitor.snap
         DetailFrame(title: "CPU", level: s.cpuLevel) {
             LoadBlock(title: "Puissance utilisée", value: s.cpu, hint: Explain.loadHint(now: s.cpu, average: s.cpuAverage))
+            HistoryChart(series: [(s.cpuHistory, s.cpuLevel.color)], maxValue: 1, caption: "100 %").frame(height: 46)
             VStack(spacing: 6) {
                 InfoRow(label: "Température",
                         value: Fmt.temp(s.cpuTemp) + (s.cpuTempPeak.map { " · pic \(Int($0.rounded()))" } ?? ""),
@@ -477,12 +486,13 @@ struct GPUDetail: View {
         DetailFrame(title: "GPU", level: s.gpuLevel) {
             LoadBlock(title: "Puissance utilisée", value: s.gpu.utilization,
                       hint: "Affichage, vidéo, montage, effets et jeux passent par ici")
+            HistoryChart(series: [(s.gpuHistory, s.gpuLevel.color)], maxValue: 1, points: 60, caption: "100 %").frame(height: 46)
             VStack(spacing: 6) {
                 InfoRow(label: "Température", value: Fmt.temp(s.gpuTemp),
                         valueColor: (s.gpuTemp ?? 0) >= 88 ? .warn : .white,
                         hint: "Normal jusqu'à 90 °C · au-delà, macOS le ralentit")
-                InfoRow(label: "Mémoire graphique (partagée)", value: s.gpu.memory.map(Fmt.bytes) ?? "—",
-                        hint: "Prise sur les \(Fmt.bytes(s.memory.total)) de mémoire du Mac")
+                InfoRow(label: "Mémoire graphique (partagée)", value: s.gpu.memory.map(Fmt.memory) ?? "—",
+                        hint: "Prise sur les \(Fmt.memory(s.memory.total)) de mémoire du Mac")
                 InfoRow(label: "Ce qui l'occupe",
                         value: appsLine(s.gpu.apps.prefix(2).map { ($0.name, Fmt.percent($0.share)) }))
             }
@@ -502,21 +512,23 @@ struct MemoryDetail: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Utilisée").font(.system(size: 11)).foregroundColor(.soft)
                     Spacer()
-                    Text("\(Fmt.bytes(m.used)) / \(Fmt.bytes(m.total))").font(.system(size: 17, weight: .semibold, design: .rounded))
+                    Text("\(Fmt.memory(m.used)) / \(Fmt.memory(m.total))").font(.system(size: 17, weight: .semibold, design: .rounded))
                         .monospacedDigit().foregroundColor(.white)
                 }
                 Bar(value: m.total > 0 ? m.used / m.total : 0, color: pressure.1, height: 6)
-                Text("Apps \(Fmt.bytes(m.appMemory)) · système \(Fmt.bytes(m.wired)) · compressée \(Fmt.bytes(m.compressed))")
+                Text("Apps \(Fmt.memory(m.appMemory)) · système \(Fmt.memory(m.wired)) · compressée \(Fmt.memory(m.compressed))")
                     .font(.system(size: 9.5)).foregroundColor(.hint).lineLimit(1).minimumScaleFactor(0.75)
             }
+            HistoryChart(series: [(s.memHistory, pressure.1)], maxValue: max(m.total, 1), points: 60,
+                         caption: Fmt.memory(m.total)).frame(height: 46)
             VStack(spacing: 6) {
                 InfoRow(label: "Pression", value: pressure.0, valueColor: pressure.1,
                         hint: "C'est elle qui dit s'il manque vraiment de la mémoire")
-                InfoRow(label: "Disque utilisé en renfort", value: Fmt.bytes(m.swap),
+                InfoRow(label: "Disque utilisé en renfort", value: Fmt.memory(m.swap),
                         valueColor: m.swap > 2e9 ? .warn : .white,
                         hint: "Plus c'est haut, plus le Mac ralentit")
                 InfoRow(label: "Ce qui l'occupe",
-                        value: appsLine(s.topMemory.prefix(2).map { ($0.name, Fmt.bytes($0.memory)) }))
+                        value: appsLine(s.topMemory.prefix(2).map { ($0.name, Fmt.memory($0.memory)) }))
             }
             Conclusion(text: Explain.memory(s), level: s.memoryLevel)
         }
@@ -540,6 +552,9 @@ struct DiskDetail: View {
                 Text("sur \(Fmt.bytes(total)) · \(Fmt.bytes(max(total - free, 0))) occupés")
                     .font(.system(size: 9.5)).foregroundColor(.hint)
             }
+            let wTop = max(s.diskWriteHistory.max() ?? 0, 1e6)
+            HistoryChart(series: [(s.diskWriteHistory, s.diskLevel.color)], maxValue: wTop * 1.15,
+                         caption: "écriture max \(Fmt.rate(wTop))").frame(height: 46)
             VStack(spacing: 6) {
                 InfoRow(label: "Écriture · lecture",
                         value: "\(s.diskWrite.map(Fmt.rate) ?? "—") · \(s.diskRead.map(Fmt.rate) ?? "—")")
@@ -634,10 +649,10 @@ enum Explain {
         let m = s.memory
         let avail = max(0, m.total - m.used)
         let top = s.topMemory.first
-        if m.pressure >= 4 { return "Saturée : le Mac se sert du disque. Ferme \(top.map { "\($0.name) (\(Fmt.bytes($0.memory)))" } ?? "des apps") pour retrouver de la fluidité." }
-        if m.pressure == 2 { return "Ça commence à serrer : fermer \(top.map { "\($0.name) libérerait \(Fmt.bytes($0.memory))" } ?? "une app aiderait")." }
-        if m.swap > 2e9 { return "Ça va, mais \(Fmt.bytes(m.swap)) ont été mis sur le disque plus tôt : redémarrer les apps lourdes les rapatrie." }
-        return "Large marge : encore ~\(Fmt.bytes(avail)) disponibles pour ouvrir d'autres apps sans ralentir."
+        if m.pressure >= 4 { return "Saturée : le Mac se sert du disque. Ferme \(top.map { "\($0.name) (\(Fmt.memory($0.memory)))" } ?? "des apps") pour retrouver de la fluidité." }
+        if m.pressure == 2 { return "Ça commence à serrer : fermer \(top.map { "\($0.name) libérerait \(Fmt.memory($0.memory))" } ?? "une app aiderait")." }
+        if m.swap > 2e9 { return "Ça va, mais \(Fmt.memory(m.swap)) ont été mis sur le disque plus tôt : redémarrer les apps lourdes les rapatrie." }
+        return "Large marge : encore ~\(Fmt.memory(avail)) disponibles pour ouvrir d'autres apps sans ralentir."
     }
 
     static func disk(_ s: Snapshot) -> String {

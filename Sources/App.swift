@@ -11,7 +11,7 @@ enum WidgetShape: String, CaseIterable, Identifiable {
     var base: CGSize {
         switch self {
         case .square: return CGSize(width: 300, height: 300)
-        case .vertical: return CGSize(width: 210, height: 470)
+        case .vertical: return CGSize(width: 210, height: 540)
         case .horizontal: return CGSize(width: 600, height: 190)
         }
     }
@@ -271,7 +271,7 @@ enum SelfTest {
             "Modèle \(MachineName.value)",
             "CPU \(s.cpu.map(Fmt.percent) ?? "—") temp \(Fmt.temp(s.cpuTemp)) pic \(Fmt.temp(s.cpuTempPeak)) thermal \(s.thermal) top \(s.topCPU.map { "\($0.name) \(Fmt.percent($0.cpu))" })",
             "GPU \(s.gpu.utilization.map(Fmt.percent) ?? "—") mem \(s.gpu.memory.map(Fmt.bytes) ?? "—") temp \(Fmt.temp(s.gpuTemp)) apps \(s.gpu.apps.map { "\($0.name) \(Fmt.percent($0.share))" })",
-            "RAM \(Fmt.bytes(s.memory.used)) / \(Fmt.bytes(s.memory.total)) apps \(Fmt.bytes(s.memory.appMemory)) wired \(Fmt.bytes(s.memory.wired)) compr \(Fmt.bytes(s.memory.compressed)) pressure \(s.memory.pressure) swap \(Fmt.bytes(s.memory.swap)) top \(s.topMemory.map { "\($0.name) \(Fmt.bytes($0.memory))" })",
+            "RAM \(Fmt.memory(s.memory.used)) / \(Fmt.memory(s.memory.total)) apps \(Fmt.memory(s.memory.appMemory)) wired \(Fmt.memory(s.memory.wired)) compr \(Fmt.memory(s.memory.compressed)) pressure \(s.memory.pressure) swap \(Fmt.memory(s.memory.swap)) top \(s.topMemory.map { "\($0.name) \(Fmt.memory($0.memory))" })",
             "DISK free \(s.diskFree.map(Fmt.bytes) ?? "—") / \(s.diskTotal.map(Fmt.bytes) ?? "—") read \(s.diskRead.map(Fmt.rate) ?? "—") write \(s.diskWrite.map(Fmt.rate) ?? "—") writers \(s.topWriters.map(\.name))",
             "NET \(s.link.interface ?? "—") \(s.link.kind) \(s.link.speed.map(Fmt.link) ?? "—") router \(s.link.router ?? "—") rx \(Fmt.bits(s.rx)) tx \(Fmt.bits(s.tx)) session \(Fmt.bytes(s.rxSession))",
             "PING box \(Fmt.ms(s.pingBox.latency)) loss \(Fmt.percent(s.pingBox.loss)) (\(s.pingBox.samples)) · internet \(Fmt.ms(s.pingNet.latency)) ±\(Fmt.ms(s.pingNet.jitter)) loss \(Fmt.percent(s.pingNet.loss)) (\(s.pingNet.samples)) · DNS \(Fmt.ms(s.dns))",

@@ -39,10 +39,14 @@ enum Snapshots {
                            apps: [(name: "Affichage des écrans", share: 0.05), (name: "Safari", share: 0.01)])
         s.gpuHistory = (0..<60).map { i in 0.05 + Double((i * 3) % 5) * 0.01 }
         s.gpuTemp = 41
-        s.memory = MemoryReading(used: 9.6e9, total: 24e9, appMemory: 6.9e9, wired: 1.9e9, compressed: 0.8e9, swap: 0, pressure: 1)
-        s.topMemory = [ProcessUse(name: "Premiere Pro", memory: 3.1e9), ProcessUse(name: "Safari", memory: 1.2e9)]
+        let gib = 1.073741824e9
+        s.memory = MemoryReading(used: 9.6 * gib, total: 24 * gib, appMemory: 6.9 * gib, wired: 1.9 * gib,
+                                 compressed: 0.8 * gib, swap: 0, pressure: 1)
+        s.memHistory = (0..<60).map { i in (9.1 + Double((i * 7) % 5) * 0.12) * gib }
+        s.topMemory = [ProcessUse(name: "Premiere Pro", memory: 3.1 * gib), ProcessUse(name: "Safari", memory: 1.2 * gib)]
         s.diskFree = 182e9; s.diskTotal = 494e9; s.diskRead = 2.1e6; s.diskWrite = 4.3e6
         s.topWriters = [ProcessUse(name: "822.YT", diskWrite: 3.9e6)]
+        s.diskWriteHistory = (0..<120).map { i in 2e6 + Double((i * 5) % 7) * 6e5 }
         s.fanRPM = 1180; s.fanMax = 4900
 
         switch kind {
@@ -55,6 +59,7 @@ enum Snapshots {
             s.fanRPM = 3600
         case .diskFull:
             s.diskFree = 2.4e9; s.diskWrite = 21e6
+            s.diskWriteHistory = (0..<120).map { i in 1.9e7 + Double((i * 5) % 7) * 6e5 }
             s.topWriters = [ProcessUse(name: "822.YT", diskWrite: 20.5e6)]
             s.fullIn = 2.4e9 / 1.1e6
         case .offline:
