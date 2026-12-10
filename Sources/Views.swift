@@ -435,7 +435,7 @@ struct NetworkDetail: View {
         DetailFrame(title: "Réseau", level: s.networkLevel) {
             let top = max((s.rxHistory + s.txHistory).max() ?? 0, 125_000)
             HistoryChart(series: [(s.txHistory, .upload), (s.rxHistory, .good)], maxValue: top * 1.15,
-                         caption: "max \(Fmt.bits(top))").frame(height: 66)
+                         caption: "max \(Fmt.bits(top))").frame(height: 56)
             HStack(alignment: .firstTextBaseline) {
                 Text("↓ \(Fmt.bits(s.rx))").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(.good)
                 + Text("  · pic \(Fmt.bits(s.rxPeak))").font(.system(size: 10.5)).foregroundColor(.hint)
@@ -462,7 +462,7 @@ struct CPUDetail: View {
         let s = monitor.snap
         DetailFrame(title: "CPU", level: s.cpuLevel) {
             LoadBlock(title: "Puissance utilisée", value: s.cpu, hint: Explain.loadHint(now: s.cpu, average: s.cpuAverage))
-            HistoryChart(series: [(s.cpuHistory, s.cpuLevel.color)], maxValue: 1, caption: "100 %").frame(height: 46)
+            HistoryChart(series: [(s.cpuHistory, s.cpuLevel.color)], maxValue: 1, caption: "100 %").frame(height: 40)
             VStack(spacing: 6) {
                 InfoRow(label: "Température",
                         value: Fmt.temp(s.cpuTemp) + (s.cpuTempPeak.map { " · pic \(Int($0.rounded()))" } ?? ""),
@@ -486,7 +486,7 @@ struct GPUDetail: View {
         DetailFrame(title: "GPU", level: s.gpuLevel) {
             LoadBlock(title: "Puissance utilisée", value: s.gpu.utilization,
                       hint: "Affichage, vidéo, montage, effets et jeux passent par ici")
-            HistoryChart(series: [(s.gpuHistory, s.gpuLevel.color)], maxValue: 1, points: 60, caption: "100 %").frame(height: 46)
+            HistoryChart(series: [(s.gpuHistory, s.gpuLevel.color)], maxValue: 1, points: 60, caption: "100 %").frame(height: 40)
             VStack(spacing: 6) {
                 InfoRow(label: "Température", value: Fmt.temp(s.gpuTemp),
                         valueColor: (s.gpuTemp ?? 0) >= 88 ? .warn : .white,
@@ -520,11 +520,11 @@ struct MemoryDetail: View {
                     .font(.system(size: 9.5)).foregroundColor(.hint).lineLimit(1).minimumScaleFactor(0.75)
             }
             HistoryChart(series: [(s.memHistory, pressure.1)], maxValue: max(m.total, 1), points: 60,
-                         caption: Fmt.memory(m.total)).frame(height: 46)
+                         caption: Fmt.memory(m.total)).frame(height: 40)
             VStack(spacing: 6) {
                 InfoRow(label: "Pression", value: pressure.0, valueColor: pressure.1,
                         hint: "C'est elle qui dit s'il manque vraiment de la mémoire")
-                InfoRow(label: "Disque utilisé en renfort", value: Fmt.memory(m.swap),
+                InfoRow(label: "Disque utilisé en renfort", value: m.swap < 1e6 ? "aucun" : Fmt.memory(m.swap),
                         valueColor: m.swap > 2e9 ? .warn : .white,
                         hint: "Plus c'est haut, plus le Mac ralentit")
                 InfoRow(label: "Ce qui l'occupe",
@@ -554,7 +554,7 @@ struct DiskDetail: View {
             }
             let wTop = max(s.diskWriteHistory.max() ?? 0, 1e6)
             HistoryChart(series: [(s.diskWriteHistory, s.diskLevel.color)], maxValue: wTop * 1.15,
-                         caption: "écriture max \(Fmt.rate(wTop))").frame(height: 46)
+                         caption: "écriture max \(Fmt.rate(wTop))").frame(height: 40)
             VStack(spacing: 6) {
                 InfoRow(label: "Écriture · lecture",
                         value: "\(s.diskWrite.map(Fmt.rate) ?? "—") · \(s.diskRead.map(Fmt.rate) ?? "—")")
@@ -632,7 +632,7 @@ enum Explain {
         if (s.cpuTemp ?? 0) >= 88 { return "Très chaud (\(Fmt.temp(s.cpuTemp)))\(who.map { " à cause de \($0)" } ?? "") : évite d'ajouter des tâches lourdes." }
         if (s.cpuAverage ?? 0) > 0.9 { return "À fond depuis 1 min\(who.map { " à cause de \($0)" } ?? "") : tout le reste ira plus lentement." }
         if (s.cpu ?? 0) > 0.6 { return "Bien occupé\(who.map { " par \($0)" } ?? "") mais à l'aise : il reste \(free) de puissance." }
-        return "Calme : il reste \(free) de puissance libre\(who.map { ". \($0) est ce qui l'occupe le plus" } ?? "")."
+        return "Calme : \(free) de puissance libre.\(top.map { " Le plus gourmand : \($0.name), \(Fmt.percent($0.cpu))." } ?? "")"
     }
 
     static func gpu(_ s: Snapshot) -> String {

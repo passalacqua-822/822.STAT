@@ -215,12 +215,10 @@ final class Processes {
     static func friendly(_ name: String) -> String {
         switch name {
         case "WindowServer": return "Affichage des écrans"
-        case "kernel_task": return "Système (noyau)"
-        case "mds_stores", "mds", "mdworker_shared": return "Spotlight (indexation)"
+        case "kernel_task": return "Noyau macOS"
+        case "mds_stores", "mds", "mdworker_shared": return "Spotlight"
         case "backupd": return "Time Machine"
         case "com.apple.WebKit.WebContent": return "Pages web"
-        case "ffmpeg": return "ffmpeg (encodage)"
-        case "yt-dlp": return "yt-dlp (téléchargement)"
         default: return name
         }
     }
